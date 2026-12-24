@@ -1,0 +1,309 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  user
+  admin
+  moderator
+}
+
+enum AnimeType {
+  tv
+  movie
+  ova
+  ona
+  special
+}
+
+enum AnimeStatus {
+  airing
+  completed
+  upcoming
+}
+
+enum FriendStatus {
+  pending
+  accepted
+  rejected
+}
+
+enum ListType {
+  watching
+  completed
+  planToWatch
+  dropped
+  onHold
+}
+
+enum ActivityType {
+  watch
+  comment
+  badge
+  friend
+  list
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  username     String   @unique
+  passwordHash String
+  displayName  String?
+  avatar       String?
+  bio          String?
+  role         Role     @default(user)
+  level        Int      @default(1)
+  xp           Int      @default(0)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  watchProgress    WatchProgress[]
+  comments         Comment[]
+  commentReplies   CommentReply[]
+  sentRequests     Friend[]       @relation("requester")
+  receivedRequests Friend[]       @relation("addressee")
+  following        Follow[]       @relation("follower")
+  followers        Follow[]       @relation("following")
+  badges           UserBadge[]
+  xpLogs           XPLog[]
+  activities       ActivityFeed[]
+  animeLists       AnimeList[]
+
+  @@index([role])
+  @@index([createdAt])
+}
+
+model Anime {
+  id            String      @id @default(uuid())
+  title         String
+  titleOriginal String?
+  slug          String      @unique
+  synopsis      String?
+  coverImage    String?
+  bannerImage   String?
+  type          AnimeType   @default(tv)
+  status        AnimeStatus @default(airing)
+  releaseYear   Int?
+  studio        String?
+  genres        String[]
+  rating        Float       @default(0)
+  totalEpisodes Int?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  seasons       Season[]
+  episodes      Episode[]
+  listItems     AnimeListItem[]
+  watchProgress WatchProgress[]
+
+  @@index([title])
+  @@index([status])
+  @@index([releaseYear])
+}
+
+model Season {
+  id       String   @id @default(uuid())
+  animeId  String
+  number   Int
+  title    String?
+  createdAt DateTime @default(now())
+
+  anime    Anime     @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  episodes Episode[]
+
+  @@unique([animeId, number])
+}
+
+model Episode {
+  id           String    @id @default(uuid())
+  seasonId     String
+  animeId      String
+  number       Int
+  title        String
+  synopsis     String?
+  duration     Int?
+  videoUrl     String
+  thumbnailUrl String?
+  releaseDate  DateTime?
+  createdAt    DateTime  @default(now())
+
+  season        Season          @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  anime         Anime           @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  watchProgress WatchProgress[]
+  comments      Comment[]
+
+  @@unique([seasonId, number])
+  @@index([animeId])
+  @@index([releaseDate])
+}
+
+model WatchProgress {
+  id            String   @id @default(uuid())
+  userId        String
+  episodeId     String
+  animeId       String
+  currentTime   Int      @default(0)
+  duration      Int?
+  percentage    Float    @default(0)
+  completed     Boolean  @default(false)
+  lastWatchedAt DateTime @default(now())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  episode Episode @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+  anime   Anime   @relation(fields: [animeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, episodeId])
+  @@index([userId, lastWatchedAt])
+  @@index([animeId])
+}
+
+model Comment {
+  id        String   @id @default(uuid())
+  userId    String
+  episodeId String
+  content   String
+  spoiler   Boolean  @default(false)
+  likes     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  episode Episode        @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+  replies CommentReply[]
+
+  @@index([episodeId])
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model CommentReply {
+  id        String   @id @default(uuid())
+  commentId String
+  userId    String
+  content   String
+  createdAt DateTime @default(now())
+
+  comment Comment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([commentId])
+  @@index([userId])
+}
+
+model Friend {
+  id          String       @id @default(uuid())
+  requesterId String
+  addresseeId String
+  status      FriendStatus @default(pending)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  requester User @relation("requester", fields: [requesterId], references: [id], onDelete: Cascade)
+  addressee User @relation("addressee", fields: [addresseeId], references: [id], onDelete: Cascade)
+
+  @@unique([requesterId, addresseeId])
+  @@index([status])
+}
+
+model Follow {
+  id          String   @id @default(uuid())
+  followerId  String
+  followingId String
+  createdAt   DateTime @default(now())
+
+  follower  User @relation("follower", fields: [followerId], references: [id], onDelete: Cascade)
+  following User @relation("following", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@unique([followerId, followingId])
+}
+
+model Badge {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  icon        String?
+  condition   String?
+  xpReward    Int      @default(0)
+  createdAt   DateTime @default(now())
+
+  userBadges UserBadge[]
+}
+
+model UserBadge {
+  id       String   @id @default(uuid())
+  userId   String
+  badgeId  String
+  earnedAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  badge Badge @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, badgeId])
+}
+
+model XPLog {
+  id        String   @id @default(uuid())
+  userId    String
+  amount    Int
+  reason    String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model ActivityFeed {
+  id        String       @id @default(uuid())
+  userId    String
+  type      ActivityType
+  targetId  String?
+  metadata  Json?
+  createdAt DateTime     @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([type])
+  @@index([createdAt])
+}
+
+model AnimeList {
+  id        String   @id @default(uuid())
+  userId    String
+  name      String
+  type      ListType @default(watching)
+  isPublic  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user  User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items AnimeListItem[]
+
+  @@index([userId])
+  @@index([type])
+}
+
+model AnimeListItem {
+  id      String   @id @default(uuid())
+  listId  String
+  animeId String
+  score   Int?
+  note    String?
+  addedAt DateTime @default(now())
+
+  list  AnimeList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  anime Anime     @relation(fields: [animeId], references: [id], onDelete: Cascade)
+
+  @@unique([listId, animeId])
+}
